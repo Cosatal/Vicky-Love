@@ -2,6 +2,10 @@
 
 **Play the whole game as Vicky, in place of Lucia**: gameplay, missions and cutscenes. One file, no menu, nothing to set up.
 
+![Vicky in the prison jumpsuit, at the start of the story](docs/vicky-prison.webp)
+
+![Vicky in a cutscene](docs/vicky-cutscene.webp)
+
 *Français plus bas.*
 
 Vicky Love is a Vicky-only build of the [Protagonist Swap Mod](https://github.com/Sweet-Victory/protagonist-swap-mod) alpha 2.0 by Sweet-Victory. All the hard work (the hooks that dress Lucia as another character, Swap places) is theirs; this build keeps only Vicky and starts with her on.
