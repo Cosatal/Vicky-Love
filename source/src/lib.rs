@@ -1,7 +1,7 @@
-﻿//! The Protagonist Swap mod, a standalone DLL (grown out of the Vicky mod): it loads into the
+//! The Protagonist Swap mod, a standalone DLL (grown out of the Vicky mod): it loads into the
 //! runtime (Darner or larp/CNF), finds the game's image in memory, places its hooks ("a lead
 //! wears", `wears`), and reads its settings from `protagonist-swap.ini` (`settings`). This
-//! build offers Mandy alone, in place of Lucia, and has no menu (the F5 menu was cut). `datapatch`
+//! build offers Vicky alone, in place of Lucia, and has no menu (the F5 menu was cut). `datapatch`
 //! (the Vicky mod's two outfit-data changes in memory) is kept but not used.
 //!
 //! Two ways in:
@@ -44,7 +44,7 @@ use windows_sys::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
 use windows_sys::Win32::System::Threading::{CreateMutexW, CreateThread, GetCurrentProcess, GetCurrentProcessId};
 
 
-const VERSION: &str = "alpha 2.0 (Mandy-only build: Mandy in place of Lucia, no menu)";
+const VERSION: &str = "alpha 2.0 (Vicky-only build: Vicky in place of Lucia, no menu)";
 
 /// The game this is for: game_scarlett_master.exe of the Xbox version 1.0.2.1, by its PE header.
 const GAME_MACHINE: u16 = 0x8664;
@@ -72,7 +72,7 @@ pub unsafe extern "system" fn DllMain(module: HMODULE, reason: u32, _reserved: *
         }
         // One copy per process: installed twice (winmm.dll and a VISE plugin, say), the second
         // stays off instead of hooking the game a second time.
-        let name: Vec<u16> = format!("Local\\MandyLove-{}", GetCurrentProcessId()).encode_utf16().chain([0]).collect();
+        let name: Vec<u16> = format!("Local\\VickyLove-{}", GetCurrentProcessId()).encode_utf16().chain([0]).collect();
         let mutex = CreateMutexW(std::ptr::null(), 0, name.as_ptr());
         if !mutex.is_null() && GetLastError() == ERROR_ALREADY_EXISTS {
             log("another copy of the mod is already running in this game: this one stays off");
@@ -85,7 +85,7 @@ pub unsafe extern "system" fn DllMain(module: HMODULE, reason: u32, _reserved: *
 }
 
 /// VISE plugin entry (VISE C ABI 1.1, sdk/include/vise.h), so that VISE loads this DLL from its
-/// `plugins` folder as `mandy-love.asi` on any runner VISE supports. The mod needs nothing from
+/// `plugins` folder as `vicky-love.asi` on any runner VISE supports. The mod needs nothing from
 /// VISE: DllMain has already started it; this only tells VISE who it is and to keep it loaded.
 #[repr(C)]
 pub struct ViseStrView {
@@ -113,7 +113,7 @@ pub unsafe extern "C" fn vise_plugin_init(_host: *const c_void, info: *mut ViseP
         size: std::mem::size_of::<VisePluginInfo>() as u32,
         abi_major: 1,
         abi_minor: 1,
-        name: view("mandy-love"),
+        name: view("vicky-love"),
         version: view(VERSION),
         author: view("Cosatal, from Sweet-Victory's Protagonist Swap Mod"),
     };
@@ -237,7 +237,7 @@ unsafe extern "system" fn worker(_: *mut c_void) -> u32 {
     // memory took over a minute and changed only copies the game does not dress her from (seen
     // on 2026-12-05); look 14's plain skin comes as its own look 15, by the game's composer, in
     // a later version.
-    // Mandy-only build: no F5 menu; protagonist-swap.ini is the only switch.
+    // Vicky-only build: no F5 menu; protagonist-swap.ini is the only switch.
     let _ = installed;
 
     // From now on: the settings file, read again every second.

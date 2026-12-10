@@ -32,7 +32,7 @@ pub const LEADS: usize = 2;
 pub const LEAD_KEYS: [u64; LEADS] = [0x6b13_b6b4_3f95_9856, 0xfbf1_dae4_1545_b75d];
 static ROSTERS: [OnceLock<Vec<Character>>; LEADS] = [OnceLock::new(), OnceLock::new()];
 
-/// Mandy-only build: Lucia's list is Lucia herself (index 0) and Mandy (index 1); Jason's is
+/// Vicky-only build: Lucia's list is Lucia herself (index 0) and Vicky (index 1); Jason's is
 /// Jason himself alone.
 pub fn roster(lead: usize) -> &'static [Character] {
     ROSTERS[lead].get_or_init(|| {
@@ -65,7 +65,7 @@ pub fn body_theirs(lead: usize) -> bool {
 fn body_text(lead: usize) -> &'static str {
     if BODY[lead].load(Relaxed) { "theirs" } else { "own" }
 }
-/// Mandy-only build: Lucia starts as Mandy (index 1), Jason as himself.
+/// Vicky-only build: Lucia starts as Vicky (index 1), Jason as himself.
 static CHARACTER: [AtomicUsize; LEADS] = [AtomicUsize::new(1), AtomicUsize::new(0)];
 static LOOK: [AtomicUsize; LEADS] = [AtomicUsize::new(0), AtomicUsize::new(0)];
 /// On unless the file says off: Lucia's 2 (the wardrobe's things go on, an outfit made for
@@ -74,9 +74,9 @@ static WARDROBE: [AtomicU8; LEADS] = [AtomicU8::new(2), AtomicU8::new(1)];
 static RESTORE: AtomicBool = AtomicBool::new(false);
 /// "Swap places" (alpha 1.3): the character a lead plays as is shown as that lead wherever the
 /// game has them, so that no scene shows the same character twice. On by default in the
-/// Mandy-only build (Mandy's own story scenes show Lucia in her place).
+/// Vicky-only build (Vicky's own story scenes show Lucia in her place).
 static PLACES: AtomicBool = AtomicBool::new(true);
-/// "Lucia's clothes" (Mandy Love): an outfit of Lucia's own is put on Mandy's body, clothes
+/// "Lucia's clothes" (Vicky Love): an outfit of Lucia's own is put on Vicky's body, clothes
 /// only, while the wardrobe is on (`wears::Lead::clothes_merged`). On unless the file says off.
 static LUCIA_CLOTHES: AtomicBool = AtomicBool::new(true);
 
@@ -132,13 +132,13 @@ pub fn swap_places() -> bool {
 }
 
 const HEAD: &str = "\
-; The Protagonist Swap mod, Mandy-only build (no menu). Read again every second while the game runs: edit, save, it applies.
+; The Protagonist Swap mod, Vicky-only build (no menu). Read again every second while the game runs: edit, save, it applies.
 ; mod: on, or off (both leads as the game has them; set off, save and load once before removing the mod).
-; lucia: mandy, or lucia (herself).   lucia_look: Mandy's outfit, from 0 (she has 9).
-; wardrobe: off (always the look above) or on (the game's wardrobe, barber and shops on Mandy).
-; lucia_clothes: on, Lucia's own outfits (the save's, the story's) go on Mandy's body, clothes only (needs wardrobe = on); off, Mandy's own outfit in their place.
+; lucia: vicky, or lucia (herself).   lucia_look: Vicky's outfit, from 0 to 15 (15: her base skin).
+; wardrobe: off (always the look above) or on (the game's wardrobe, barber and shops on Vicky).
+; lucia_clothes: on, Lucia's own outfits (the save's, the story's) go on Vicky's body, clothes only (needs wardrobe = on); off, Vicky's own outfit in their place.
 ; jason, jason_look, jason_wardrobe: Jason stays himself in this build.
-; swap_places: on, Mandy's own place in the story is shown as Lucia (no doubles in scenes); off, as the game has them.
+; swap_places: on, Vicky's own place in the story is shown as Lucia (no doubles in scenes); off, as the game has them.
 ; lucia_body, jason_body: own (keep it so; theirs is experimental and not offered).
 ; lucia_was_swapped, jason_was_swapped: kept by the mod (yes once that lead has played as someone else: only then is their own look given back).
 ";

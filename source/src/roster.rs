@@ -1,8 +1,8 @@
-//! The one story character this build offers: Mandy (cs_mandy), in place of Lucia. Cut down from
+//! The one story character this build offers: Vicky (cs_vicki), in place of Lucia. Cut down from
 //! the full list written by tools\gen-roster.ps1 from the `peds` list of Menyoo DX12 3.1.0's
 //! names.json (joeplenty/menyoo-dx12, MIT licence). The last field: b'f' a woman.
 
 #[rustfmt::skip]
 pub const ALL: &[(&str, &str, u64, u8)] = &[
-    ("mandy", "Mandy", 0x9546_0bfd_b390_7738, b'f'),
+    ("vicky", "Vicky", 0x6307_3d1e_e4a0_783a, b'f'),
 ];
