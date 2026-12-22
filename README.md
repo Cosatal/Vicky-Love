@@ -2,6 +2,8 @@
 
 **Play the whole game as Vicky, in place of Lucia**: gameplay, missions and cutscenes. One file, no menu, nothing to set up.
 
+**VIctory Suspect 1.2.0** also has an [optional F5 menu build and compact voice tools](victory/README.md). The standard installation below stays menu-free.
+
 ![Vicky in the prison jumpsuit, at the start of the story](docs/vicky-prison.webp)
 
 ![Vicky in a cutscene](docs/vicky-cutscene.webp)

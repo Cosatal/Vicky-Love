@@ -6,6 +6,9 @@ description = "Protagonist Swap Mod: Lucia or Jason plays as a side character (s
 license = "GPL-3.0-or-later"
 publish = false
 
+[features]
+victory = []
+
 [lib]
 crate-type = ["cdylib"]
 
