@@ -13,6 +13,49 @@ pub enum Wardrobe {
     Auto,
 }
 
+#[cfg(feature = "victory")]
+pub const LABELS: [&str; 5] = ["Replace Lucia", "Vicki’s look", "Wardrobe", "Lucia’s clothes", "Swap places"];
+
+#[cfg(feature = "victory")]
+pub fn values() -> [String; 5] {
+    let yes = |v| String::from(if v { "Yes" } else { "No" });
+    let active = wardrobe(0) != Wardrobe::Off;
+    [
+        yes(!restore() && character_index(0) == 1),
+        look(0).to_string(),
+        yes(active),
+        if active { yes(lucia_clothes()) } else { "—".into() },
+        yes(swap_places()),
+    ]
+}
+
+#[cfg(feature = "victory")]
+pub fn change(row: usize, direction: isize) {
+    let _held = FILE.lock().unwrap_or_else(|e| e.into_inner());
+    match row {
+        0 => {
+            if character_index(0) == 0 {
+                CHARACTER[0].store(1, Relaxed);
+                RESTORE.store(false, Relaxed);
+            } else {
+                RESTORE.store(!restore(), Relaxed);
+            }
+        }
+        1 => {
+            LOOK[0].store(
+                (look(0) as isize + direction).rem_euclid(16) as usize,
+                Relaxed,
+            );
+            WARDROBE[0].store(0, Relaxed);
+        }
+        2 => WARDROBE[0].store(if wardrobe(0) == Wardrobe::Off { 2 } else { 0 }, Relaxed),
+        3 if wardrobe(0) != Wardrobe::Off => LUCIA_CLOTHES.store(!lucia_clothes(), Relaxed),
+        4 => PLACES.store(!swap_places(), Relaxed),
+        _ => return,
+    }
+    save();
+}
+
 /// A character a lead can wear the look of: the name in the file, the name in the menu, and the
 /// game's 64-bit key of the character's model (0: the lead as the game has them). The keys are
 /// those of Menyoo DX12 3.1.0's names.json (MIT), whose keys for cs_vicki and the two leads are
@@ -67,7 +110,8 @@ fn body_text(lead: usize) -> &'static str {
 }
 /// Vicky-only build: Lucia starts as Vicky (index 1), Jason as himself.
 static CHARACTER: [AtomicUsize; LEADS] = [AtomicUsize::new(1), AtomicUsize::new(0)];
-static LOOK: [AtomicUsize; LEADS] = [AtomicUsize::new(0), AtomicUsize::new(0)];
+const FIRST_LOOK: usize = if cfg!(feature = "victory") { 3 } else { 0 };
+static LOOK: [AtomicUsize; LEADS] = [AtomicUsize::new(FIRST_LOOK), AtomicUsize::new(0)];
 /// On unless the file says off: Lucia's 2 (the wardrobe's things go on, an outfit made for
 /// Lucia herself does not), Jason's 1.
 static WARDROBE: [AtomicU8; LEADS] = [AtomicU8::new(2), AtomicU8::new(1)];
@@ -148,7 +192,11 @@ pub fn file() -> Option<PathBuf> {
 }
 
 fn text_now() -> String {
-    let head: String = HEAD.lines().map(|l| format!("{l}\r\n")).collect();
+    #[cfg(feature = "victory")]
+    let header = HEAD.replace("(no menu)", "(VIctory, F5 menu)");
+    #[cfg(not(feature = "victory"))]
+    let header = HEAD;
+    let head: String = header.lines().map(|l| format!("{l}\r\n")).collect();
     format!(
         "{head}mod = {}\r\nlucia = {}\r\nlucia_look = {}\r\nwardrobe = {}\r\nlucia_clothes = {}\r\njason = {}\r\njason_look = {}\r\njason_wardrobe = {}\r\nswap_places = {}\r\nlucia_was_swapped = {}\r\njason_was_swapped = {}\r\nlucia_body = {}\r\njason_body = {}\r\n",
         if restore() { "off" } else { "on" },
@@ -268,4 +316,34 @@ fn save() {
     if std::fs::write(&tmp, text_now()).is_ok() {
         let _ = std::fs::rename(&tmp, &path);
     }
+}
+
+#[cfg(all(test, feature = "victory"))]
+#[test]
+fn victory_menu_persists_changes() {
+    let dir = std::env::temp_dir().join(format!("vicky-love-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    crate::SELF_PATH.set(dir.join("vicky-love.dll")).unwrap();
+    reload();
+    assert_eq!(values(), ["Yes", "3", "Yes", "Yes", "Yes"]);
+    assert_eq!(character_index(1), 0);
+    let path = file().unwrap();
+    std::fs::write(&path, "lucia_look = 15\nwardrobe = on\n").unwrap();
+    reload();
+    change(1, 1);
+    assert_eq!(look(0), 0);
+    assert_eq!(wardrobe(0), Wardrobe::Off);
+    change(3, 1);
+    assert!(lucia_clothes());
+    change(2, 1);
+    change(3, -1);
+    change(4, 1);
+    change(0, -1);
+    assert_eq!(values(), ["No", "0", "Yes", "No", "No"]);
+    let ini = std::fs::read_to_string(&path).unwrap();
+    assert!(ini.contains("mod = off") && ini.contains("lucia_clothes = off") && ini.contains("swap_places = off"));
+    change(1, -1);
+    assert_eq!(look(0), 15);
+    assert_eq!(character_index(1), 0);
+    std::fs::remove_dir_all(dir).unwrap();
 }

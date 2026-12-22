@@ -185,6 +185,10 @@ pub struct Lead {
     merge_stale: AtomicBool,
     merge_busy: AtomicBool,
     merge_said: Mutex<Vec<(u32, u32)>>,
+    /// The last composed outfit the game applied to `local_player()` since the last
+    /// F5 change (e.g. body armor or a bought outfit), mirrored to pause-menu portrait copies.
+    #[cfg(feature = "victory")]
+    game_look: AtomicUsize,
 }
 
 impl Lead {
@@ -227,6 +231,8 @@ impl Lead {
             merge_stale: AtomicBool::new(false),
             merge_busy: AtomicBool::new(false),
             merge_said: Mutex::new(Vec::new()),
+            #[cfg(feature = "victory")]
+            game_look: AtomicUsize::new(0),
         }
     }
 }
@@ -1237,6 +1243,24 @@ fn composer() -> Composer {
 #[repr(C, align(16))]
 struct Sixteen([u8; 16]);
 
+// A portrait can outlive the outfit request. Keep stable, immutable copies of
+// the 12-byte descriptors and fall back to the selected look if the cache fills.
+#[cfg(feature = "victory")]
+fn portrait_look(address: usize) -> usize {
+    static OUTFITS: Mutex<Vec<Box<Sixteen>>> = Mutex::new(Vec::new());
+    let mut data = [0; 16];
+    if !mem::bytes(address, &mut data[..12]) { return 0; }
+    let Ok(mut outfits) = OUTFITS.lock() else { return 0 };
+    if let Some(look) = outfits.iter().find(|look| look.0 == data) {
+        return look.0.as_ptr() as usize;
+    }
+    if outfits.len() >= 1024 { return 0; }
+    let look = Box::new(Sixteen(data));
+    let ptr = look.0.as_ptr() as usize;
+    outfits.push(look);
+    ptr
+}
+
 fn wears_said(lead: &Lead, what: &str, appearance: u64, ped: u64, asker: u64) {
     let n = WEARS_SAID.fetch_add(1, Relaxed);
     if n >= 20_000 {
@@ -1301,11 +1325,48 @@ unsafe extern "C" fn outfit_entered(regs: *mut Regs) {
         return;
     };
     let wearing = lead.wearing();
+    #[cfg(feature = "victory")]
+    let player = local_player();
+    #[cfg(feature = "victory")]
+    let is_player = player != 0 && regs.rcx == player;
+    #[cfg(feature = "victory")]
+    if wearing && lead.index == 0 && player != 0 && regs.rcx != player
+        && regs.ret.wrapping_sub(BASE.load(Relaxed) as u64) == 0x006e_853a
+        && mem::u8(regs.rdx as usize + 8).is_some_and(|k| k & 0xf != 1)
+    {
+        // Pause menu "Jason and Lucia" portrait copy (`game+0x6e853a`).
+        // Store preview peds call from `game+0x19e4ecd` and are intentionally left alone
+        // so trying on clothes in a shop renders the previewed outfit.
+        let composed = lead.game_look.load(std::sync::atomic::Ordering::Acquire);
+        let target = if lead.naked.load(Relaxed) {
+            lead.naked_look.load(Relaxed) as u64
+        } else if composed != 0 {
+            composed as u64
+        } else {
+            let current = lead.merge_current.load(Relaxed) as u64;
+            if current != 0
+                && settings::wardrobe(lead.index) != Wardrobe::Off
+                && settings::lucia_clothes()
+                && !lead.merge_stale.load(Relaxed)
+            {
+                current
+            } else {
+                lead.look.load(Relaxed) as u64
+            }
+        };
+        if target != 0 && mem::u64(regs.rdx as usize) != mem::u64(target as usize) {
+            wears_said(lead, "copy dressed in current look", regs.rdx, regs.rcx, regs.ret);
+            regs.rdx = target;
+            return;
+        }
+    }
     match lead.worn(regs.rdx) {
         Some(look) => {
             lead.files_this_session(look);
             if lead.merge_made.lock().is_ok_and(|m| m.iter().any(|l| l.1 as u64 == look)) {
                 lead.merge_current.store(look as usize, Relaxed);
+                #[cfg(feature = "victory")]
+                lead.game_look.store(0, Relaxed);
                 if let Ok(mut redo) = lead.merge_redo.lock() {
                     *redo = Some((look as usize, std::time::Instant::now() + std::time::Duration::from_millis(1500), 2));
                 }
@@ -1313,7 +1374,15 @@ unsafe extern "C" fn outfit_entered(regs: *mut Regs) {
             wears_said(lead, if wearing { "dressed in the other look" } else { "dressed in their own default look" }, regs.rdx, regs.rcx, regs.ret);
             regs.rdx = look;
         }
-        None if wearing => wears_said(lead, "dressed in a look left as it is", regs.rdx, regs.rcx, regs.ret),
+        None if wearing => {
+            #[cfg(feature = "victory")]
+            if lead.index == 0 && is_player && !IN_TICK.load(Relaxed)
+                && mem::u8(regs.rdx as usize + 8).is_some_and(|k| k & 0xf == 3)
+            {
+                lead.game_look.store(portrait_look(regs.rdx as usize), std::sync::atomic::Ordering::Release);
+            }
+            wears_said(lead, "dressed in a look left as it is", regs.rdx, regs.rcx, regs.ret);
+        }
         None => {}
     }
 }
@@ -1391,7 +1460,13 @@ unsafe extern "C" fn build_entered(regs: *mut Regs) {
         return;
     }
     let current = lead.merge_current.load(Relaxed) as u64;
-    if wearing && current != 0 && lead.index == 0 && settings::lucia_clothes() && !lead.merge_stale.load(Relaxed) {
+    if wearing
+        && current != 0
+        && lead.index == 0
+        && (!cfg!(feature = "victory") || settings::wardrobe(lead.index) != Wardrobe::Off)
+        && settings::lucia_clothes()
+        && !lead.merge_stale.load(Relaxed)
+    {
         wears_said(lead, "built in the Lucia's-clothes look she wears now (a copy of her, for a cutscene)", regs.rdx, 0, regs.ret);
         regs.rdx = current;
         return;
@@ -1431,6 +1506,8 @@ unsafe extern "C" fn create_entered(_regs: *mut Regs) {
         // Lucia's clothes: the made look went with the session before too.
         lead.merge_stale.store(true, Relaxed);
         lead.merge_current.store(0, Relaxed);
+        #[cfg(feature = "victory")]
+        lead.game_look.store(0, Relaxed);
         // "Swap places": the lead's own look for the character's model, asked for at once too.
         lead.stand_in_asked.store(false, Relaxed);
         lead.body_asked.store(false, Relaxed);
@@ -1559,6 +1636,17 @@ unsafe extern "C" fn tick(_regs: *mut Regs) {
                 lead.take_off();
             }
         } else {
+            #[cfg(feature = "victory")]
+            {
+                // A delayed wardrobe retry must not undo the new F5 selection.
+                lead.merge_current.store(0, Relaxed);
+                lead.game_look.store(0, Relaxed);
+                if let Ok(mut redo) = lead.merge_redo.lock() {
+                    *redo = None;
+                }
+                lead.naked.store(false, Relaxed);
+                lead.naked_retry.store(0, Relaxed);
+            }
             say(format_args!("{} now plays as {who}, look {}", lead.name, now.1));
             if lead.wearing() {
                 lead.put_on();

@@ -1,7 +1,7 @@
 //! The Protagonist Swap mod, a standalone DLL (grown out of the Vicky mod): it loads into the
 //! runtime (Darner or larp/CNF), finds the game's image in memory, places its hooks ("a lead
 //! wears", `wears`), and reads its settings from `protagonist-swap.ini` (`settings`). This
-//! build offers Vicky alone, in place of Lucia, and has no menu (the F5 menu was cut). `datapatch`
+//! build offers Vicky alone, in place of Lucia, with an optional F5 menu. `datapatch`
 //! (the Vicky mod's two outfit-data changes in memory) is kept but not used.
 //!
 //! Two ways in:
@@ -17,6 +17,10 @@
 mod datapatch;
 mod exports;
 mod hook;
+#[cfg(feature = "victory")]
+mod iat;
+#[cfg(feature = "victory")]
+mod ui;
 mod mem;
 mod roster;
 mod settings;
@@ -237,7 +241,11 @@ unsafe extern "system" fn worker(_: *mut c_void) -> u32 {
     // memory took over a minute and changed only copies the game does not dress her from (seen
     // on 2026-12-05); look 14's plain skin comes as its own look 15, by the game's composer, in
     // a later version.
-    // Vicky-only build: no F5 menu; protagonist-swap.ini is the only switch.
+    #[cfg(feature = "victory")]
+    if installed {
+        log(&iat::install());
+        std::thread::spawn(ui::run);
+    }
     let _ = installed;
 
     // From now on: the settings file, read again every second.
